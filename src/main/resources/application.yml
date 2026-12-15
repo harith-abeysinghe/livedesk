@@ -1,0 +1,93 @@
+spring:
+  application:
+    name: livedesk
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/livedesk}
+    username: ${DB_USERNAME:livedesk}
+    password: ${DB_PASSWORD:livedesk}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_schema: livedesk
+  flyway:
+    enabled: true
+    schemas: livedesk,shop
+    default-schema: livedesk
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+  ai:
+    model:
+      embedding: transformers
+    embedding:
+      transformer:
+        cache:
+          directory: ${MODEL_CACHE_DIR:${java.io.tmpdir}/livedesk-models}
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        schema-name: livedesk
+        table-name: article_chunks
+        dimensions: 384
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+
+livedesk:
+  cdc:
+    # Registers (or updates) the Debezium connector through the Kafka Connect REST API at startup.
+    register-connector: ${CDC_REGISTER_CONNECTOR:true}
+    connect-url: ${KAFKA_CONNECT_URL:http://localhost:8083}
+    connector-name: livedesk-shop-cdc
+    # How Kafka Connect reaches Postgres (container to container, so not localhost).
+    database-host: ${CDC_DATABASE_HOST:postgres}
+    database-port: 5432
+    database-name: ${DB_NAME:livedesk}
+    database-user: ${DB_USERNAME:livedesk}
+    database-password: ${DB_PASSWORD:livedesk}
+    topic-prefix: shop
+    topics:
+      customers: cdc.customers
+      orders: cdc.orders
+      articles: cdc.help_articles
+      tickets: cdc.support_tickets
+  knowledge:
+    chunk-max-chars: 700
+    top-k: 4
+    min-similarity: 0.30
+  ai:
+    enabled: ${AI_ENABLED:true}
+    model: ${ANTHROPIC_MODEL:claude-opus-5-5}
+    effort: ${ANTHROPIC_EFFORT:low}
+    max-tokens: 8000
+    max-tool-rounds: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    distribution:
+      percentiles:
+        livedesk.cdc.lag: 0.5,0.95,0.99
+        livedesk.index.freshness: 0.5,0.95,0.99
+        livedesk.copilot.latency: 0.5,0.95,0.99
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
